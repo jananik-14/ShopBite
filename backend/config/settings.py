@@ -30,7 +30,10 @@ DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.getenv('ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
+    for h in os.getenv(
+        'ALLOWED_HOSTS',
+        '127.0.0.1,localhost,shopbite-production.up.railway.app',
+    ).split(',')
     if h.strip()
 ]
 
