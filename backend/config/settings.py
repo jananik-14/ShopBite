@@ -92,11 +92,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': os.getenv('DB_NAME', 'shopbite_db'),
-        'USER': os.getenv('DB_USER', 'root'),
-        'PASSWORD': os.getenv('DB_PASSWORD', ''),
-        'HOST': os.getenv('DB_HOST', '127.0.0.1'),
-        'PORT': os.getenv('DB_PORT', '3306'),
+        'NAME': os.getenv('DB_NAME') or os.getenv('MYSQLDATABASE') or 'shopbite_db',
+        'USER': os.getenv('DB_USER') or os.getenv('MYSQLUSER') or 'root',
+        'PASSWORD': os.getenv('DB_PASSWORD') or os.getenv('MYSQLPASSWORD') or '',
+        'HOST': os.getenv('DB_HOST') or os.getenv('MYSQLHOST') or '127.0.0.1',
+        'PORT': os.getenv('DB_PORT') or os.getenv('MYSQLPORT') or '3306',
     }
 }
 
