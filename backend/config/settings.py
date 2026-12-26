@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import ssl
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -123,18 +124,21 @@ _DB_SSL_MODE = os.getenv('DB_SSL_MODE')
 
 _DB_OPTIONS = {}
 if _DB_SSL_MODE:
-    if _DB_SSL_MODE.upper() != 'DISABLED':
-        _DB_OPTIONS['ssl_mode'] = _DB_SSL_MODE.upper()
+    _ssl_mode = _DB_SSL_MODE.upper()
+    if _ssl_mode != 'DISABLED':
         _ca_path = _resolve_ssl_ca_path()
-        if _ca_path:
-            _DB_OPTIONS['ssl'] = {'ca': _ca_path}
+        if _ssl_mode == 'VERIFY_IDENTITY':
+            _DB_OPTIONS['ssl'] = {'ca': _ca_path} if _ca_path else ssl.create_default_context()
+        elif _ssl_mode == 'VERIFY_CA':
+            if _ca_path:
+                _DB_OPTIONS['ssl'] = {'ca': _ca_path, 'check_hostname': False}
+            else:
+                _DB_OPTIONS['ssl'] = {'verify_mode': 'required'}
+        else:
+            _DB_OPTIONS['ssl'] = {'verify_mode': 'none'}
 elif not _IS_LOCAL_DB:
     _ca_path = _resolve_ssl_ca_path()
-    if _ca_path:
-        _DB_OPTIONS['ssl_mode'] = 'VERIFY_IDENTITY'
-        _DB_OPTIONS['ssl'] = {'ca': _ca_path}
-    else:
-        _DB_OPTIONS['ssl_mode'] = 'REQUIRED'
+    _DB_OPTIONS['ssl'] = {'ca': _ca_path} if _ca_path else ssl.create_default_context()
 
 DATABASES = {
     'default': {
