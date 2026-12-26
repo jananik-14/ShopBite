@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -22,17 +23,25 @@ load_dotenv(BASE_DIR / '.env')
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-dev-key-change-in-production')
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
+
+# SECURITY WARNING: keep the secret key used in production secret!
+_INSECURE_DEV_SECRET_KEY = 'django-insecure-dev-key-change-in-production'
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY or (not DEBUG and SECRET_KEY == _INSECURE_DEV_SECRET_KEY):
+    if DEBUG and not SECRET_KEY:
+        SECRET_KEY = _INSECURE_DEV_SECRET_KEY
+    else:
+        raise ImproperlyConfigured(
+            'A secure SECRET_KEY environment variable must be set when DEBUG is False.'
+        )
 
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.getenv(
         'ALLOWED_HOSTS',
-        '127.0.0.1,localhost,shopbite-production.up.railway.app',
+        '127.0.0.1,localhost,.vercel.app',
     ).split(',')
     if h.strip()
 ]
@@ -89,28 +98,70 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+def _resolve_ssl_ca_path():
+    custom_ca = os.getenv('DB_SSL_CA')
+    if custom_ca:
+        return custom_ca
+    for candidate in (
+        '/etc/ssl/certs/ca-certificates.crt',
+        '/etc/pki/tls/certs/ca-bundle.crt',
+        '/etc/ssl/cert.pem',
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    try:
+        import certifi
+        return certifi.where()
+    except ImportError:
+        return None
+
+
+_DB_HOST = os.getenv('DB_HOST') or os.getenv('MYSQLHOST') or '127.0.0.1'
+_DB_PORT = os.getenv('DB_PORT') or os.getenv('MYSQLPORT') or '3306'
+_IS_LOCAL_DB = _DB_HOST in ('127.0.0.1', 'localhost', '::1')
+_DB_SSL_MODE = os.getenv('DB_SSL_MODE')
+
+_DB_OPTIONS = {}
+if _DB_SSL_MODE:
+    if _DB_SSL_MODE.upper() != 'DISABLED':
+        _DB_OPTIONS['ssl_mode'] = _DB_SSL_MODE.upper()
+        _ca_path = _resolve_ssl_ca_path()
+        if _ca_path:
+            _DB_OPTIONS['ssl'] = {'ca': _ca_path}
+elif not _IS_LOCAL_DB:
+    _ca_path = _resolve_ssl_ca_path()
+    if _ca_path:
+        _DB_OPTIONS['ssl_mode'] = 'VERIFY_IDENTITY'
+        _DB_OPTIONS['ssl'] = {'ca': _ca_path}
+    else:
+        _DB_OPTIONS['ssl_mode'] = 'REQUIRED'
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': os.getenv('DB_NAME') or os.getenv('MYSQLDATABASE') or 'shopbite_db',
         'USER': os.getenv('DB_USER') or os.getenv('MYSQLUSER') or 'root',
         'PASSWORD': os.getenv('DB_PASSWORD') or os.getenv('MYSQLPASSWORD') or '',
-        'HOST': os.getenv('DB_HOST') or os.getenv('MYSQLHOST') or '127.0.0.1',
-        'PORT': os.getenv('DB_PORT') or os.getenv('MYSQLPORT') or '3306',
+        'HOST': _DB_HOST,
+        'PORT': _DB_PORT,
+        **({'OPTIONS': _DB_OPTIONS} if _DB_OPTIONS else {}),
     }
 }
 
 CORS_ALLOWED_ORIGINS = [
-    origin.strip()
+    origin.strip().rstrip('/')
     for origin in os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173').split(',')
     if origin.strip()
 ]
 
 CSRF_TRUSTED_ORIGINS = [
-    origin.strip()
+    origin.strip().rstrip('/')
     for origin in os.getenv('CSRF_TRUSTED_ORIGINS', 'http://localhost:5173').split(',')
     if origin.strip()
 ]
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
